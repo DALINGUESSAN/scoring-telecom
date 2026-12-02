@@ -2,47 +2,35 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+import scoree_shared
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_dashboard_renders_and_profile_page_loads():
+def test_dashboard_loads_and_explains_analysis_flow():
     app = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60).run()
 
     assert not app.exception
-    assert any("Du profil client au ciblage" in item.value for item in app.title)
+    assert any("Scoree · scoring de résiliation Telecom" in item.value for item in app.title)
+    assert any("Lancer l’analyse complète" in item.label for item in app.button)
 
     app.switch_page("app_pages/profils.py").run()
 
     assert not app.exception
-    assert any("Analyse du profil des clients" in item.value for item in app.title)
-    assert len(app.get("plotly_chart")) >= 3
-
-    app.segmented_control(key="profile_type").set_value("Quantitative").run()
-
-    assert not app.exception
-    assert len(app.get("plotly_chart")) >= 4
-
-    app.switch_page("app_pages/comparaison.py").run()
-
-    assert not app.exception
-    assert any("Comparer les règles de ciblage" in item.value for item in app.title)
-
-    app.switch_page("app_pages/ciblages.py").run()
-
-    assert not app.exception
-    assert any("Construire et exporter une cible" in item.value for item in app.title)
+    assert any(
+        "lancez l’analyse depuis" in item.value.lower()
+        for item in app.info
+    )
 
 
-def test_dashboard_explains_uploads_when_local_bases_are_missing(
+def test_deployed_dashboard_requests_bases_when_local_files_are_absent(
     monkeypatch, tmp_path
 ):
-    import app_shared
-
-    monkeypatch.setattr(app_shared, "PROJECT_ROOT", tmp_path)
-    app_shared._load_bases.clear()
+    monkeypatch.setattr(scoree_shared, "PROJECT_ROOT", tmp_path)
+    scoree_shared.load_source_bases.clear()
 
     app = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60).run()
 
     assert not app.exception
-    assert any("Téléversez les bases 2025 et 2026" in item.value for item in app.info)
+    assert any("Téléversez les deux fichiers" in item.value for item in app.info)

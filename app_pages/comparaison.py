@@ -1,271 +1,212 @@
+import pandas as pd
 import plotly.express as px
 import streamlit as st
+from sklearn.metrics import roc_curve
 
-from app_shared import (
-    evaluate_business_rule,
-    evaluate_model,
-    format_rule_summary,
-    get_project_data,
-    run_full_comparison,
-)
+from scoree_shared import require_analysis
 
 
-context = get_project_data()
-st.title("Comparer les règles de ciblage")
+analysis = require_analysis()
+st.title("Comparer et valider les modèles")
 st.write(
-    "Chaque règle classe les clients d’un pli historique à partir des autres "
-    "plis, puis compte les résiliés dans les 2 000 scores les plus élevés. "
-    "Cette validation croisée limite l’évaluation sur les mêmes données "
-    "que celles qui définissent les taux par profil."
+    "Cinq modèles sont comparés sur le même split stratifié 70/30. "
+    "L’AUC résume la qualité de classement; les autres mesures utilisent "
+    "le seuil égal au taux de résiliation du train."
 )
 
-folds, univariate_summary, results = run_full_comparison(context)
-summary = (
-    results.groupby(["type", "règle", "nombre_variables"], as_index=False)
-    .agg(
-        moyenne_resilies=("résiliés_dans_2000", "mean"),
-        ecart_type=("résiliés_dans_2000", "std"),
-        minimum=("résiliés_dans_2000", "min"),
-        maximum=("résiliés_dans_2000", "max"),
-        taux_moyen=("taux_dans_cible", "mean"),
-    )
-    .sort_values("moyenne_resilies", ascending=False)
-)
-random_reference = (
-    context["summary"].churn_rate * 2_000
-)
-
-univariate_best = univariate_summary.iloc[0]
-multivariate = summary.loc[summary["type"].eq("Multivarié")]
-multivariate_best = multivariate.iloc[0]
+metrics = analysis["model_metrics"]
+best = metrics.iloc[0]
 first, second, third = st.columns(3)
-first.metric(
-    "Référence aléatoire",
-    f"{random_reference:.0f} résiliés estimés",
-    help="Calcul indicatif : taux historique global × 2 000.",
-)
-second.metric(
-    "Meilleur critère simple",
-    f"{univariate_best['moyenne_resilies']:.0f} / 2 000",
-    str(univariate_best["règle"]),
-)
+first.metric("Modèle retenu", str(best["Modèle"]))
+second.metric("AUC test", f"{best['AUC test']:.3f}")
 third.metric(
-    "Meilleure combinaison",
-    f"{multivariate_best['moyenne_resilies']:.0f} / 2 000",
-    str(multivariate_best["règle"]),
+    "AUC validation croisée",
+    f"{best['AUC CV moyenne']:.3f} ± {best['Écart-type CV']:.3f}",
 )
 
-chart_data = summary.sort_values("moyenne_resilies").copy()
+st.subheader("AUC test et validation croisée")
+chart_data = metrics.melt(
+    id_vars="Modèle",
+    value_vars=["AUC test", "AUC CV moyenne"],
+    var_name="Évaluation",
+    value_name="AUC",
+)
 chart = px.bar(
     chart_data,
-    x="moyenne_resilies",
-    y="règle",
-    color="type",
+    x="AUC",
+    y="Modèle",
+    color="Évaluation",
+    barmode="group",
     orientation="h",
-    error_x="ecart_type",
-    color_discrete_map={"Univarié": "#31688e", "Multivarié": "#d1495b"},
-    labels={
-        "moyenne_resilies": "Résiliés moyens parmi 2 000",
-        "règle": "Règle évaluée",
-        "type": "Famille",
-    },
+    error_x=chart_data["Modèle"].map(
+        metrics.set_index("Modèle")["Écart-type CV"]
+    ).where(chart_data["Évaluation"].eq("AUC CV moyenne"), 0),
+    labels={"AUC": "Aire sous la courbe ROC"},
 )
-chart.add_vline(
-    x=random_reference,
-    line_dash="dash",
-    line_color="#e69f00",
-    annotation_text="Référence aléatoire",
-)
-chart.update_layout(
-    yaxis_title=None,
-    xaxis_title="Résiliés retrouvés dans la cible de 2 000",
-    legend_title=None,
-)
+chart.update_layout(yaxis_title=None, xaxis_range=[0, 1], legend_title=None)
 st.plotly_chart(chart, width="stretch")
-
-st.dataframe(format_rule_summary(summary), width="stretch", hide_index=True)
-
-st.subheader("Repères C1 à C4")
-c2_metrics = evaluate_business_rule(context["historical"])
-c3_metrics = univariate_best
-benchmark = [
-    {
-        "Ciblage": "C1 · aléatoire",
-        "Résiliés / 2 000": random_reference,
-        "Évaluation": "Espérance au taux historique global",
-    },
-    {
-        "Ciblage": "C2 · métier",
-        "Résiliés / 2 000": c2_metrics["top_target_churned"],
-        "Évaluation": "Validation stratifiée de 25 % de 2025",
-    },
-    {
-        "Ciblage": "C3 · profilé simple",
-        "Résiliés / 2 000": c3_metrics["moyenne_resilies"],
-        "Évaluation": "Moyenne des cinq plis de validation",
-    },
-    {
-        "Ciblage": "Meilleure combinaison (exploratoire)",
-        "Résiliés / 2 000": float(multivariate_best["moyenne_resilies"]),
-        "Évaluation": "Moyenne des cinq plis de validation",
-    },
-]
-if st.button(
-    "Évaluer aussi C4 (modèle)",
-    icon=":material/model_training:",
-    key="compare_c4",
-):
-    st.session_state["comparison_c4_metrics"] = evaluate_model(
-        context["historical"]
-    )
-if "comparison_c4_metrics" in st.session_state:
-    c4_metrics = st.session_state["comparison_c4_metrics"]
-    benchmark.append(
-        {
-            "Ciblage": "C4 · modèle supervisé",
-            "Résiliés / 2 000": c4_metrics["top_target_churned"],
-            "Évaluation": "Validation stratifiée distincte de 25 %",
-        }
-    )
 st.dataframe(
-    benchmark,
+    metrics,
     width="stretch",
     hide_index=True,
     column_config={
-        "Résiliés / 2 000": st.column_config.NumberColumn(format="%.1f"),
+        "AUC test": st.column_config.NumberColumn(format="%.3f"),
+        "AUC CV moyenne": st.column_config.NumberColumn(format="%.3f"),
+        "Écart-type CV": st.column_config.NumberColumn(format="%.3f"),
     },
 )
+
+st.subheader("Robustesse : test exact de McNemar")
+mcnemar = analysis["mcnemar"]
+model_a, model_b = mcnemar["models"]
+st.write(
+    f"Comparaison des deux meilleurs modèles au seuil {analysis['threshold']:.3f} : "
+    f"**{model_a}** et **{model_b}**."
+)
+st.dataframe(
+    pd.DataFrame(
+        [
+            {
+                "Comparaison": f"{model_a} correct / {model_b} incorrect",
+                "Observations": mcnemar["first_only"],
+            },
+            {
+                "Comparaison": f"{model_a} incorrect / {model_b} correct",
+                "Observations": mcnemar["second_only"],
+            },
+        ]
+    ),
+    width="stretch",
+    hide_index=True,
+)
+if mcnemar["pvalue"] < 0.05:
+    st.warning(
+        f"Différence détectée au seuil de 5 % (p = {mcnemar['pvalue']:.4g})."
+    )
+else:
+    st.info(
+        f"Pas de différence significative détectée (p = {mcnemar['pvalue']:.4g}); "
+        "la stabilité et l’interprétabilité peuvent départager les modèles."
+    )
+
+st.subheader("Évaluation du modèle retenu")
+metric_values = analysis["threshold_metrics"]
+cards = st.columns(4)
+for column, label, key in zip(
+    cards,
+    ("Accuracy", "Précision", "Rappel", "F1-score"),
+    ("accuracy", "precision", "recall", "f1"),
+):
+    column.metric(label, f"{metric_values[key]:.3f}")
 st.caption(
-    "C1, C2, C3 et C4 n'utilisent pas tous exactement le même découpage : "
-    "les protocoles sont précisés dans la colonne d'évaluation et les détails."
+    f"Seuil appliqué : {analysis['threshold']:.3%}, égal au taux de "
+    "résiliation observé dans l’échantillon d’apprentissage."
 )
 
-with st.expander("Méthode et interprétation"):
+left, right = st.columns(2)
+with left:
+    confusion = analysis["confusion"].rename(
+        index={0: "Actif", 1: "Résilié"},
+        columns={0: "Prédit actif", 1: "Prédit résilié"},
+    )
+    st.plotly_chart(
+        px.imshow(
+            confusion,
+            text_auto=True,
+            color_continuous_scale="Blues",
+            labels={"x": "Prédiction", "y": "Statut réel", "color": "Clients"},
+            title="Matrice de confusion",
+        ),
+        width="stretch",
+    )
+with right:
+    roc_rows = []
+    for model_name, scores in analysis["test_scores"].items():
+        false_positive, true_positive, _ = roc_curve(
+            analysis["test_target"], scores
+        )
+        roc_rows.extend(
+            {
+                "Taux de faux positifs": x,
+                "Taux de vrais positifs": y,
+                "Modèle": model_name,
+            }
+            for x, y in zip(false_positive, true_positive)
+        )
+    roc_data = pd.DataFrame(roc_rows)
+    roc_chart = px.line(
+        roc_data,
+        x="Taux de faux positifs",
+        y="Taux de vrais positifs",
+        color="Modèle",
+        title="Courbes ROC sur le test",
+    )
+    roc_chart.add_shape(
+        type="line",
+        x0=0,
+        y0=0,
+        x1=1,
+        y1=1,
+        line={"dash": "dash", "color": "gray"},
+    )
+    st.plotly_chart(roc_chart, width="stretch")
+
+st.subheader("Déciles et concentration des résiliations")
+deciles = analysis["test_deciles"]
+st.dataframe(
+    deciles,
+    width="stretch",
+    hide_index=True,
+    column_config={
+        "taux_resiliation": st.column_config.NumberColumn(format="%.1f%%"),
+        "lift": st.column_config.NumberColumn(format="%.2f"),
+        "part_clients_cumulee": st.column_config.NumberColumn(format="%.1f%%"),
+        "part_resiliations_cumulee": st.column_config.NumberColumn(format="%.1f%%"),
+    },
+)
+concentration = pd.concat(
+    [
+        pd.DataFrame(
+            [{"part_clients_cumulee": 0.0, "part_resiliations_cumulee": 0.0}]
+        ),
+        deciles[["part_clients_cumulee", "part_resiliations_cumulee"]],
+    ],
+    ignore_index=True,
+)
+concentration_chart = px.line(
+    concentration,
+    x="part_clients_cumulee",
+    y="part_resiliations_cumulee",
+    markers=True,
+    labels={
+        "part_clients_cumulee": "Part de clients ciblés",
+        "part_resiliations_cumulee": "Part des résiliations captées",
+    },
+)
+concentration_chart.add_shape(
+    type="line",
+    x0=0,
+    y0=0,
+    x1=1,
+    y1=1,
+    line={"dash": "dash", "color": "gray"},
+)
+concentration_chart.update_xaxes(tickformat=".0%")
+concentration_chart.update_yaxes(tickformat=".0%")
+st.plotly_chart(concentration_chart, width="stretch")
+st.metric("Indice de Gini", f"{2 * best['AUC test'] - 1:.3f}")
+
+with st.expander("Limites de la validation"):
     st.markdown(
         """
-        - **Règles univariées** : les 14 critères simples de C3 sont testés
-          séparément.
-        - **Combinaisons exploratoires** : huit combinaisons de deux ou trois
-          critères sont ajoutées, sans remplacer le C3 officiel.
-        - **Validation** : cinq plis stratifiés et la même cible de 2 000 clients
-          sont utilisés pour chaque règle.
-        - **Lissage** : le taux de chaque profil est ramené vers le taux global
-          historique afin d'éviter de surévaluer les profils rares.
-        - **Limite** : choisir le meilleur résultat parmi plusieurs règles peut
-          surestimer sa performance future. Les écarts ne sont pas une garantie
-          et ne prouvent aucun lien de causalité.
-        - **Comparaison C1–C4** : C1 est une espérance ; C2 et C4 utilisent un
-          échantillon de validation distinct ; C3 et les règles combinées
-          utilisent les plis de la comparaison.
+        - Le meilleur modèle est sélectionné sur l’AUC du test; cette sélection
+          peut rendre cette estimation optimiste.
+        - Le WOE et les imputations sont appris sur le train complet puis
+          réutilisés pour la validation croisée, comme dans le notebook. Les
+          plis CV ne réapprennent donc pas chaque transformation.
+        - Les probabilités des modèles ne sont pas nécessairement calibrées.
+          Accuracy, précision, rappel et F1 dépendent du seuil choisi.
+        - Les associations statistiques et les scores ne démontrent pas de
+          causalité ni une performance future garantie.
         """
-    )
-    st.markdown("#### Pourquoi prétraiter dans un `Pipeline` ?")
-    st.write(
-        "Certaines transformations apprennent des paramètres : moyenne et "
-        "écart-type pour la standardisation, médiane pour l'imputation, "
-        "modalités pour le codage catégoriel. Ils doivent être estimés "
-        "uniquement sur les données d'entraînement de chaque pli."
-    )
-    st.warning(
-        "Si le prétraitement est appliqué à toutes les données avant la "
-        "validation croisée, les observations du test ont déjà influencé "
-        "le scaler ou l'imputer : c'est une fuite de données (data leakage). "
-        "Le score obtenu est alors trop optimiste."
-    )
-    st.markdown("#### Validation croisée en cinq plis")
-    st.write(
-        "Avec cinq plis stratifiés, chaque observation sert une fois de test "
-        "et quatre fois d'entraînement. Pour chaque pli, le pipeline apprend "
-        "son prétraitement puis son modèle sur le train, puis estime les "
-        "prédictions uniquement sur le test. Le score final est la moyenne "
-        "des cinq scores."
-    )
-    st.markdown("#### Comparer plusieurs modèles avec plusieurs pipelines")
-    st.code(
-        """
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from sklearn.linear_model import LogisticRegression
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.svm import SVC
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import GridSearchCV, StratifiedKFold
-
-num_cols = X.select_dtypes(include="number").columns
-cat_cols = X.select_dtypes(exclude="number").columns
-
-preprocessor = ColumnTransformer([
-    ("num", Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler()),
-    ]), num_cols),
-    ("cat", Pipeline([
-        ("imputer", SimpleImputer(strategy="constant",
-                                  fill_value="<MANQUANT>")),
-        ("onehot", OneHotEncoder(handle_unknown="ignore")),
-    ]), cat_cols),
-])
-
-pipelines = {
-    "Logit": Pipeline([
-        ("preprocessing", preprocessor),
-        ("model", LogisticRegression(max_iter=1000)),
-    ]),
-    "KNN": Pipeline([
-        ("preprocessing", preprocessor),
-        ("model", KNeighborsClassifier()),
-    ]),
-    "SVM": Pipeline([
-        ("preprocessing", preprocessor),
-        ("model", SVC(probability=True)),
-    ]),
-    "RF": Pipeline([
-        ("preprocessing", preprocessor),
-        ("model", RandomForestClassifier(random_state=12)),
-    ]),
-}
-
-grids = {
-    "Logit": {"model__C": [0.1, 1.0, 10.0]},
-    "KNN": {"model__n_neighbors": [5, 11, 21]},
-    "SVM": {"model__C": [0.1, 1.0, 10.0]},
-    "RF": {
-        "model__n_estimators": [200, 500],
-        "model__max_depth": [None, 10],
-    },
-}
-
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=12)
-best_models = {}
-
-for name, pipeline in pipelines.items():
-    search = GridSearchCV(
-        pipeline,
-        grids[name],
-        scoring="roc_auc",
-        cv=cv,
-        n_jobs=-1,
-    )
-    search.fit(X, y)
-    best_models[name] = search
-    print(name, search.best_score_, search.best_params_)
-
-best_name = max(
-    best_models,
-    key=lambda name: best_models[name].best_score_,
-)
-best_model = best_models[best_name].best_estimator_
-""",
-        language="python",
-    )
-    st.caption(
-        "Dans ce schéma, un pipeline correspond à une chaîne complète "
-        "prétraitement + modèle. Chaque modèle possède ses propres hyperparamètres "
-        "testés par GridSearchCV et le même découpage de validation croisée."
-    )
-    st.caption(
-        f"La référence aléatoire est d’environ {random_reference:.0f} résiliés "
-        "sur 2 000 au taux historique actuel."
     )

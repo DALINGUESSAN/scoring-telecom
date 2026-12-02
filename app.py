@@ -2,82 +2,74 @@
 
 from __future__ import annotations
 
-import hashlib
-
 import streamlit as st
 
+from scoree_shared import fingerprint_inputs
 
 st.set_page_config(
-    page_title="Scoring télécom | Profil client",
+    page_title="Scoree | Résiliation Telecom",
     page_icon=":material/insights:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 with st.sidebar:
-    st.title("Scoring télécom")
-    st.caption("Projet de ciblage client · 2026")
+    st.title("Scoree · Telecom")
+    st.caption("Scoring de résiliation · Scoree_final")
     st.divider()
-    st.markdown("**Bases facultatives**")
+    st.markdown("**Bases d’analyse**")
     historical_upload = st.file_uploader(
-        "Remplacer la base historique 2025",
+        "Base historique 2025-12",
         type=["txt", "csv"],
         key="historical_upload",
-        help="Fichier séparé par des points-virgules ; la base locale est utilisée par défaut.",
+        help="Base avec flag_resiliation, séparée par des points-virgules.",
     )
     application_upload = st.file_uploader(
-        "Remplacer la base de ciblage 2026",
+        "Base à scorer 2026-03",
         type=["txt", "csv"],
         key="application_upload",
-        help="Les identifiants exportés proviennent toujours de cette base.",
+        help="Même structure explicative, sans flag_resiliation.",
     )
     historical_bytes = historical_upload.getvalue() if historical_upload else None
     application_bytes = application_upload.getvalue() if application_upload else None
     st.session_state["historical_upload_bytes"] = historical_bytes
     st.session_state["application_upload_bytes"] = application_bytes
 
-    input_fingerprint = hashlib.sha256(
-        (historical_bytes or b"base-historique-locale")
-        + b"\0"
-        + (application_bytes or b"base-ciblage-locale")
-    ).hexdigest()
+    input_fingerprint = fingerprint_inputs(historical_bytes, application_bytes)
     if st.session_state.get("input_fingerprint") != input_fingerprint:
-        st.session_state.pop("c4_export_bytes", None)
-        st.session_state.pop("c4_metrics", None)
-        st.session_state.pop("comparison_c4_metrics", None)
+        st.session_state.pop("scoree_analysis", None)
+        st.session_state.pop("scoree_analysis_fingerprint", None)
         st.session_state["input_fingerprint"] = input_fingerprint
 
     st.divider()
-    st.caption(
-        "Les fichiers téléversés sont traités par le serveur de l’application."
-    )
+    st.caption("Les fichiers téléversés sont traités par le serveur de l’application.")
 
 page = st.navigation(
     [
         st.Page(
             "app_pages/accueil.py",
-            title="Vue d’ensemble",
+            title="Tableau de bord",
             icon=":material/home:",
             default=True,
         ),
         st.Page(
             "app_pages/profils.py",
-            title="Analyse des profils",
+            title="Profils & qualité",
             icon=":material/analytics:",
         ),
         st.Page(
             "app_pages/comparaison.py",
-            title="Comparer les règles",
+            title="Comparer les modèles",
             icon=":material/compare_arrows:",
         ),
         st.Page(
             "app_pages/ciblages.py",
-            title="Construire les ciblages",
-            icon=":material/group_add:",
+            title="Scoring & décision",
+            icon=":material/target:",
         ),
         st.Page(
             "app_pages/rapport.py",
-            title="Rapport de projet",
+            title="Interprétation",
             icon=":material/description:",
         ),
     ]

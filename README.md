@@ -1,79 +1,69 @@
-# Projet de scoring télécom
+# Scoree — scoring de résiliation Telecom
 
-Application locale en français pour comprendre les analyses, comparer les règles
-de ciblage et produire une liste de 2 000 clients.
+Application Streamlit construite à partir du notebook
+`Ciblage_Aleatoire/Scoree_final.ipynb`. Elle reprend son nettoyage,
+son exploration, la comparaison de modèles, l’interprétation du score et
+le pilotage économique d’une campagne.
 
-## Lancer l'application
+## Utiliser l’application
 
-Depuis la racine du projet, dans PowerShell :
+Application en ligne : <https://scoring-telecom-dalinguessan.streamlit.app/>
+
+Dans la barre latérale, fournissez les deux fichiers texte/CSV séparés par des
+points-virgules :
+
+- **Historique 2025-12** : contient `flag_resiliation` codé 0/1.
+- **Base à scorer 2026-03** : mêmes variables explicatives, sans
+  `flag_resiliation`.
+
+L’application valide le format avant de permettre l’analyse. Les bases locales
+`Ciblage_Aleatoire/base_telecom_2025_12.txt` et
+`Ciblage_Aleatoire/base_telecom_2026_03.txt` sont utilisées par défaut si elles
+sont présentes; sur l’instance hébergée, téléversez vos fichiers.
+
+## Parcours
+
+- **Tableau de bord** : aperçu, qualité des données et lancement de l’analyse.
+- **Profils & qualité** : associations qualitatives, KS, η², Cohen d et
+  corrélations sur le train.
+- **Comparer les modèles** : AUC test/CV, test exact de McNemar, matrice de
+  confusion, courbes ROC, déciles, lift et Gini.
+- **Scoring & décision** : scores 2026, PSI, taille de campagne, export CSV et
+  gain net selon le coût, la valeur de rétention et l’efficacité supposés.
+- **Interprétation** : importance des variables, odds-ratios logistiques,
+  arbre lisible et limites de l’analyse.
+
+Les cinq modèles du notebook sont évalués : régression logistique, arbre de
+décision, forêt aléatoire, Gradient Boosting et HistGradientBoosting.
+Les transformations apprises (imputation, winsorisation et WOE) utilisent
+uniquement l’échantillon d’apprentissage avant d’être appliquées au test et à
+la base 2026.
+
+## Lancement local
 
 ```powershell
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Les fichiers suivants sont chargés par défaut :
-
-- `Ciblage_Aleatoire\base_telecom_2025_12.txt` : historique avec `flag_resiliation`.
-- `Ciblage_Aleatoire\base_telecom_2026_03.txt` : clients à cibler, sans cible connue.
-
-Ils peuvent être remplacés dans la barre latérale par des fichiers texte séparés
-par des points-virgules, encodés en Windows-1252, de structure compatible.
-
-## Contenu
-
-- **Analyse des profils** : graphiques interactifs des taux, effectifs et poids
-  des modalités ; boîtes à moustaches, histogrammes de densité, courbes
-  cumulées et moyennes avec intervalle de confiance pour les variables
-  quantitatives.
-- **Comparer les règles** : validation croisée de 14 critères simples et de huit
-  combinaisons exploratoires sur une cible de 2 000 clients.
-- **Comprendre les pipelines** : la page de comparaison explique la fuite de
-  données, la validation croisée, l'organisation d'un pipeline par modèle et
-  fournit un exemple complet avec `GridSearchCV`.
-- **Construire les ciblages** : exports C1 aléatoire, C2 métier, C3 profilé, et
-  C4 supervisé facultatif.
-- **Rapport de projet** : téléchargement du PDF et de la source LaTeX.
-
-Le C3 respecte la consigne du TD : les critères sont comparés séparément et la
-meilleure règle simple est appliquée à 2026. Les combinaisons et le modèle C4
-sont distincts et exploratoires.
-
-## Rapport LaTeX
-
-Le rapport est fourni sous `Rapport_Scoring_Telecom_Nguessan.tex`. Avec MiKTeX
-et XeLaTeX installés :
-
-```powershell
-xelatex -interaction=nonstopmode -halt-on-error Rapport_Scoring_Telecom_Nguessan.tex
-xelatex -interaction=nonstopmode -halt-on-error Rapport_Scoring_Telecom_Nguessan.tex
-```
-
-La seconde compilation met à jour la table des matières et les références.
-
-## Vérification
-
-Les fonctions de calcul sont testées avec `pytest`. Le rendu de l'application
-utilise les tests headless `AppTest` de Streamlit :
+Tests :
 
 ```powershell
 python -m pytest
 ```
 
-Les résultats historiques sont des estimations, pas une garantie de performance
-future. Les associations statistiques ne démontrent pas de causalité.
+## Déploiement
 
-## Déployer sur Streamlit Community Cloud
+L’application est déployée sur Streamlit Community Cloud depuis le dépôt
+GitHub `DALINGUESSAN/scoring-telecom`. Le dépôt exclut les bases télécom et les
+notebooks locaux. Les données téléversées sont traitées par le serveur de
+l’application; n’utilisez pas de données confidentielles sur une app publique
+sans autorisation.
 
-1. Publiez le code dans un dépôt GitHub privé et créez une application sur
-   [Streamlit Community Cloud](https://share.streamlit.io/), avec `app.py` comme
-   fichier principal.
-2. Gardez les fichiers `base_telecom_*.txt` hors du dépôt. Une fois l’application
-   ouverte, téléversez les deux bases dans la barre latérale. Elles sont alors
-   transmises au serveur de l’application pour les analyses.
-3. La base historique doit contenir `flag_resiliation`; la base 2026 ne doit pas
-   contenir cette variable et doit avoir les mêmes colonnes explicatives.
+## Limites
 
-Ne téléversez pas de données réelles ou confidentielles vers un service public
-sans autorisation. Pour une démonstration publique, utilisez des données
-synthétiques.
+La sélection du meilleur modèle sur le test peut surestimer son AUC. Le WOE et
+les imputations sont réutilisés tels quels à l’intérieur des plis de validation
+croisée, comme dans le notebook. Les scores ne sont pas nécessairement
+calibrés; les gains de campagne restent des estimations dépendantes des
+hypothèses métier.
