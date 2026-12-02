@@ -1,0 +1,17 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.streamlit/secrets.toml
+**/base_telecom_*.txt
+
+# Local data, course material, and generated outputs are not part of the app.
+/Ciblage_Aleatoire/
+/Ciblage_metier/
+/Ciblage_profilé/
+/Projet/
+/*.ipynb
+/*.txt
+/*.pdf
+!/Rapport_Scoring_Telecom_Nguessan.pdf
+/Rplots.pdf
+/TSE_Logo_MainVersion_Large.jpg

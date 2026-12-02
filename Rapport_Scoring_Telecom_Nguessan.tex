@@ -1,0 +1,448 @@
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+
+\definecolor{bleu}{HTML}{245B78}
+\definecolor{gris}{HTML}{536471}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=bleu,
+  urlcolor=bleu,
+  pdftitle={Projet de scoring télécom},
+  pdfauthor={Dalikan N'guessan}
+}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{topsep=2pt,itemsep=2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Projet de scoring télécom}
+\fancyhead[R]{\small Dalikan N'guessan}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\valeurHistorique}{40\,000}
+\newcommand{\valeurApplication}{20\,000}
+\newcommand{\valeurResilies}{4\,710}
+\newcommand{\valeurTaux}{11,775\,\%}
+\newcommand{\valeurAleatoire}{236}
+\newcommand{\resultatCdeux}{806}
+\newcommand{\resultatCtrois}{724}
+\newcommand{\regleCtrois}{Échéance d'engagement (classes)}
+\newcommand{\valeurMulti}{732}
+\newcommand{\regleMulti}{Appels + échéance}
+\newcommand{\resultatCquatre}{1\,087}
+\newcommand{\valeurAUC}{0,965}
+\newcommand{\valeurAP}{0,822}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Large PROJET DE SCORING \par}
+\vspace{1.5cm}
+{\Huge\bfseries Ciblage profilé des clients télécom\par}
+\vspace{0.6cm}
+{\Large Analyses descriptives, règles de ciblage et comparaison\par}
+\vspace{2cm}
+\begin{tabular}{rl}
+\textbf{Auteur :} & Dalikan N'guessan\\
+\textbf{Cours :} & Scoring\\
+\textbf{Année :} & 2026\\
+\textbf{Population :} & Clients d'un opérateur télécom\\
+\end{tabular}
+\vfill
+\color{gris}
+Rapport pédagogique et reproductible\\
+Application Streamlit et scripts Python associés
+\vspace{1cm}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\chapter*{Résumé exécutif}
+\addcontentsline{toc}{chapter}{Résumé exécutif}
+
+L'objectif est de sélectionner 2\,000 clients à contacter afin de limiter les
+résiliations. Le projet utilise deux bases à des dates différentes. La base
+historique comporte \valeurHistorique\ clients et \valeurResilies\ résiliations
+observées entre janvier et mars 2026, soit un taux historique de \valeurTaux.
+La base de mars 2026 contient \valeurApplication\ clients dont les identifiants
+peuvent être ciblés.
+
+Le rapport décrit les profils historiques par des analyses univariées et
+bivariées, compare 14 critères simples par validation croisée, et présente
+huit combinaisons comme expérience facultative. Le ciblage C3 reste fondé sur
+le meilleur critère simple, conformément à la consigne du TD. C4 utilise un
+modèle supervisé à titre de comparaison et ne remplace pas C3.
+
+\begin{center}
+\begin{tabular}{lrll}
+\toprule
+Approche & Résiliés / 2\,000 & Taux observé & Règle ou mesure\\
+\midrule
+C1, référence aléatoire & \valeurAleatoire & 11,8\,\% & Espérance au taux historique\\
+C2, règle métier & \resultatCdeux & 40,3\,\% & Proximité de l'échéance\\
+C3, profilé univarié & \resultatCtrois & 36,2\,\% & \regleCtrois\\
+Combinaison exploratoire & \valeurMulti & 36,6\,\% & \regleMulti\\
+C4, modèle exploratoire & \resultatCquatre & 54,4\,\% & AUC ROC : \valeurAUC\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Ces nombres évaluent des méthodes sur des données historiques. Ils ne
+garantissent pas le nombre de résiliations qui sera évité lors d'une campagne
+future.
+
+\chapter{Problématique et cadre du projet}
+
+\section{Contexte}
+
+Un opérateur ne peut contacter qu'un nombre limité de clients. L'enjeu est
+donc de classer et sélectionner les profils ayant une probabilité historique
+plus élevée de résiliation, sans confondre association statistique et cause
+de résiliation.
+
+\section{Objectifs}
+
+\begin{enumerate}
+\item Décrire les clients ayant résilié et les comparer aux clients actifs.
+\item Repérer des variables et modalités associées à des taux de résiliation
+  plus élevés.
+\item Construire des règles compréhensibles et sélectionner exactement
+  2\,000 clients de la base d'application.
+\item Comparer les règles à une référence aléatoire et à un modèle complémentaire.
+\end{enumerate}
+
+\section{Périmètre méthodologique}
+
+Le ciblage C3 suit le travail demandé : analyses simples, puis règles
+univariées évaluées séparément. Aucune régression logistique ni arbre de
+décision n'est utilisé pour déterminer C3. Les associations multivariées et le
+modèle C4 sont isolés dans une section exploratoire. Les fichiers d'export
+contiennent uniquement des identifiants présents dans la base 2026.
+
+\chapter{Données et préparation}
+
+\section{Rôle des bases}
+
+\begin{longtable}{p{0.25\linewidth}p{0.19\linewidth}p{0.44\linewidth}}
+\toprule
+Base & Volume & Rôle\\
+\midrule
+\endhead
+\texttt{base\_telecom\_2025\_12.txt} & \valeurHistorique\ lignes,
+36 colonnes & Historique d'apprentissage et d'évaluation. La variable
+\texttt{flag\_resiliation} vaut 1 pour une résiliation entre le
+1\textsuperscript{er} janvier et le 31 mars 2026, 0 sinon.\\
+\texttt{base\_telecom\_2026\_03.txt} & \valeurApplication\ lignes,
+35 colonnes & Population d'application ; elle ne contient pas la cible et
+fournit les identifiants des listes opérationnelles.\\
+\bottomrule
+\end{longtable}
+
+Les variables communes comprennent notamment l'âge calculé à la date
+d'observation, la catégorie socioprofessionnelle, le segment de valeur,
+l'offre et le téléphone, les migrations et réengagements, les options, les
+dates d'activation et d'engagement, ainsi que les usages d'appels, de SMS et
+de données mobiles.
+
+\section{Contrôles et transformations}
+
+Les fichiers sont séparés par des points-virgules et décodés en Windows-1252.
+Les identifiants et codes postaux sont conservés comme texte. Les dates sont
+interprétées au format jour/mois/année. Avant analyse, le programme vérifie :
+
+\begin{itemize}
+\item la présence et l'unicité des identifiants ;
+\item le codage binaire complet de la cible historique ;
+\item l'absence de cible dans la base 2026 ;
+\item la compatibilité des variables des deux bases, hors cible.
+\end{itemize}
+
+Le taux de cellules manquantes est contrôlé et les méthodes statistiques
+utilisent les observations disponibles pour la variable étudiée. Le modèle C4
+impute les valeurs manquantes numériquement par la médiane et traite les
+catégories manquantes comme une modalité dédiée.
+
+\section{Variables dérivées}
+
+L'âge et l'ancienneté sont calculés au 31 décembre 2025 ou au 31 mars 2026,
+selon la base. Le nombre de jours avant la fin d'engagement est positif si
+l'échéance est future et négatif si elle est passée. Des variations d'usage
+entre les mois 3 et 1 sont calculées pour appels, SMS et données. Ces
+transformations rendent les mesures comparables à chaque date d'arrêté.
+
+\chapter{Analyse descriptive du profil}
+
+\section{Variable cible}
+
+La base historique compte 4\,710 résiliés sur 40\,000 clients, soit
+11,775\,\%. Ce taux constitue la référence d'un tirage aléatoire : un groupe
+de 2\,000 personnes choisi au hasard contiendrait environ
+\valeurAleatoire\ résiliés en moyenne, si le taux historique se maintenait.
+
+\section{Variables qualitatives}
+
+Pour chaque modalité, le tableau de synthèse rapporte le nombre de clients,
+son poids dans la base, sa part parmi les résiliés et son taux de
+résiliation. Les mesures complémentaires sont :
+
+\begin{itemize}
+\item le test du khi-deux d'indépendance et le V de Cramer ;
+\item le T de Tschuprow, autre mesure de l'intensité d'association ;
+\item la valeur test et Cohen \(h\), qui comparent une modalité au taux global ;
+\item le WOE et l'Information Value (IV), qui décrivent la séparation entre
+  résiliés et actifs.
+\end{itemize}
+
+Le WOE est défini comme le logarithme du rapport entre la part des résiliés et
+la part des actifs dans une modalité. Une valeur positive indique une
+surreprésentation relative parmi les résiliés. Un lissage de Jeffreys
+(0,5) évite les logarithmes de zéro pour des modalités rares. L'IV dépend du
+découpage choisi et ne doit pas être interprétée comme une preuve causale.
+
+Sur \texttt{segment\_valeur}, les taux historiques sont de 8,1\,\% pour le
+segment A (64,3\,\% de la base), 18,0\,\% pour B (31,9\,\%) et 22,0\,\% pour
+C (3,8\,\%). Le segment C a le taux le plus élevé mais représente une faible
+part de la population. Le V de Cramer vaut 0,156, le T de Tschuprow 0,131 et
+l'IV lissée 0,219. Le taux, le poids du groupe et son nombre de clients
+doivent donc être lus conjointement.
+
+\section{Variables quantitatives}
+
+Les distributions sont résumées par effectif, moyenne, écart-type, minimum,
+quartiles, médiane, maximum et intervalle de confiance à 95\,\% de la moyenne.
+Les comparaisons proposées comprennent :
+
+\begin{itemize}
+\item le test \(t\) de Welch pour les moyennes ;
+\item Mann--Whitney pour les rangs ;
+\item Kolmogorov--Smirnov pour l'écart maximal entre distributions cumulées ;
+\item Cohen \(d\) et le rapport de corrélation \(\eta^2\) pour l'ampleur des écarts.
+\end{itemize}
+
+Les grands effectifs rendent les tests sensibles à de faibles différences.
+Une p-valeur ne remplace donc pas l'étude de la taille d'effet, du volume de
+chaque groupe, ni d'un graphique.
+
+Dans les données disponibles, l'âge moyen est de 36,9 ans chez les actifs et
+de 34,2 ans chez les résiliés. L'écart est statistiquement détectable, mais
+son Cohen \(d=-0,217\) et son \(\eta^2=0,0049\) indiquent une ampleur faible.
+Les usages présentent des écarts plus marqués : le volume moyen d'appels du
+dernier mois est de 19\,002 secondes chez les actifs contre 11\,812 chez les
+résiliés (\(d=-0,662\), \(\eta^2=0,0435\)). Le volume moyen de données est
+respectivement de 4,44 Go et 2,00 Go (\(d=-0,755\), \(\eta^2=0,0559\)).
+Ces constats restent descriptifs et ne suffisent pas à transformer une
+faible consommation en cause de résiliation.
+
+\chapter{Règles de ciblage}
+
+\section{C1 : tirage aléatoire}
+
+C1 sélectionne 2\,000 identifiants sans remise parmi les clients de la base
+2026. La graine aléatoire est fixée afin de rendre le résultat reproductible.
+C1 fournit une référence simple, et non une règle de priorisation.
+
+\section{C2 : proximité de l'échéance}
+
+C2 correspond à une règle métier. À la date du 31 mars 2026, les clients dont
+l'engagement est déjà terminé ou se termine dans les 120 jours sont éligibles.
+Les 2\,000 clients dont la date de fin est la plus proche sont retenus, avec
+l'identifiant comme règle de départage déterministe. Si moins de 2\,000 clients
+sont éligibles, le programme signale une erreur plutôt que de compléter
+silencieusement la liste.
+
+\section{C3 : ciblage profilé univarié}
+
+Les valeurs quantitatives sont réparties en cinq classes de quantiles dont les
+bornes sont calculées sur 2025 et réutilisées sur 2026. Les valeurs d'âge,
+d'usage et d'échéance sont ainsi classées sans consulter la cible 2026.
+Quatorze critères simples sont considérés, lorsque présents : segment de
+valeur, CSP, offre, téléphone, baisse de forfait, migrations,
+réengagements, nombre d'options, âge, ancienneté, échéance, appels, SMS et
+volume de données.
+
+Pour un profil \(g\), le score lissé est :
+\[
+\widehat{p}_g =
+\frac{r_g + \lambda p}{n_g + \lambda},
+\qquad \lambda=100,
+\]
+où \(r_g\) désigne le nombre de résiliés du profil, \(n_g\) son effectif et
+\(p\) le taux global des données d'apprentissage. Le lissage rapproche les
+profils peu représentés du taux global. En validation, les profils absents
+de l'apprentissage reçoivent le taux global du pli.
+
+Une validation croisée stratifiée en cinq plis compare chaque règle
+séparément. À chaque pli, les taux par modalité sont estimés sur quatre plis,
+puis les 2\,000 scores les plus élevés du pli tenu à l'écart sont comptés.
+Le critère ayant le nombre moyen de résiliés le plus élevé est retenu pour
+construire C3 sur tout l'historique, puis appliqué à la base 2026. Les égalités
+de score sont départagées aléatoirement avec une graine reproductible.
+
+La classe historique la plus risquée pour l'échéance comprend les clients
+dont la date de fin est au plus à 105 jours après la date d'observation
+(taux de résiliation : 42,0\,\%). Elle rassemble 19,8\,\% de l'historique et
+70,8\,\% de ses résiliés. Le C3 généré place les 2\,000 clients dans cette
+même classe quantile. Cela ne signifie pas que leurs échéances sont
+identiques : dans la base 2026, leurs dates vont de 1\,674 jours déjà écoulés
+à 105 jours futurs. La borne inférieure ouverte de la classe inclut aussi
+les engagements terminés depuis longtemps.
+
+\section{Combinaisons exploratoires}
+
+Huit combinaisons de deux ou trois critères sont évaluées sur les mêmes plis :
+segment avec réengagements, segment avec baisse de forfait, CSP avec baisse,
+appels avec ancienneté, appels avec échéance, données avec âge, SMS avec
+réengagements, et segment avec appels et réengagements. Cette comparaison
+illustre l'apport potentiel de plusieurs variables, mais ne modifie pas C3 et
+ne constitue pas une règle exigée par le TD.
+
+\section{C4 : modèle supervisé facultatif}
+
+C4 fournit un point de comparaison supervisé séparé. Les variables
+catégorielles sont encodées par indicatrices, les variables numériques sont
+imputées par leur médiane, puis un modèle
+\texttt{HistGradientBoostingClassifier} (180 itérations, taux
+d'apprentissage 0,06) est ajusté. Les performances sont mesurées sur un quart
+stratifié de la base historique tenu à l'écart. Après évaluation, la même
+méthode est ajustée sur tout l'historique pour classer les clients de 2026.
+Le modèle n'est pas utilisé pour choisir C3.
+
+\chapter{Résultats et comparaison}
+
+\section{Résultats sur l'historique}
+
+Le tableau ci-dessous présente des estimations obtenues à partir des données
+du projet. C1 est une espérance au taux global ; C2 est évalué sur un
+échantillon historique stratifié de 25\,\% ; C3 et les règles combinées sont
+évalués par validation croisée à cinq plis ; C4 est évalué sur un
+échantillon de validation distinct de 25\,\%.
+
+\begin{center}
+\begin{tabular}{p{0.25\linewidth}rlp{0.38\linewidth}}
+\toprule
+Méthode & Résiliés / 2\,000 & Proportion & Interprétation\\
+\midrule
+C1 & \valeurAleatoire & référence & Espérance au taux historique global\\
+C2 & \resultatCdeux & 40,3\,\% & Règle métier, validation historique\\
+C3 & \resultatCtrois & 36,2\,\% & \regleCtrois, moyenne sur cinq plis\\
+Combinaison & \valeurMulti & 36,6\,\% & \regleMulti, moyenne sur cinq plis\\
+C4 & \resultatCquatre & 54,4\,\% & Modèle supervisé, pli de validation\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+L'AUC ROC historique de C4 est \valeurAUC\ et son average precision est
+\valeurAP. L'AUC mesure la capacité de
+classement sur différents seuils, tandis que le nombre de résiliés parmi les
+2\,000 premiers répond directement à la contrainte de taille du ciblage.
+
+\section{Lecture et limites}
+
+Pour C2, les 2\,000 clients sélectionnés représentent 2\,000 des 2\,101
+clients éligibles observés dans le pli historique de 25\,\%. Ce résultat
+dépend de la taille de cet ensemble éligible ; il ne constitue donc pas une
+comparaison strictement équivalente à une règle qui classe toute la base.
+Dans la base 2026, 4\,162 clients sont éligibles avant sélection.
+
+La classe d'échéance présente une IV de 1,947, valeur exceptionnellement
+élevée selon les repères usuels. La date d'engagement est disponible à
+l'arrêté historique et peut constituer un signal réel, mais cette séparation
+très forte mérite une vérification métier : définition des dates, moment de
+leur mise à jour et éventuelle proximité avec la construction de la cible.
+Elle peut ne pas se reproduire sur une autre période.
+
+En validation croisée, C3 trouve en moyenne 723,6 résiliés (écart-type 12,4 ;
+minimum 706, maximum 738). La combinaison Appels + échéance obtient 732,0
+(écart-type 12,8 ; minimum 719, maximum 750). La différence de 8,4 résiliés
+en moyenne est faible ; elle ne justifie pas de remplacer le C3 prescrit par
+le TD. Le résultat C4 de 1\,087 résiliés est mesuré sur un seul quart tenu à
+l'écart et avec un autre découpage : il ne doit pas être interprété comme une
+comparaison formelle directe avec la moyenne des cinq plis.
+
+La meilleure règle historique n'est pas nécessairement la meilleure en
+production. La sélection du meilleur résultat parmi plusieurs critères
+introduit un optimisme de sélection. Les périodes, les comportements et le
+contexte commercial peuvent changer. De plus, l'étiquette historique observe
+des résiliations, mais ne mesure pas directement l'effet d'un contact ni le
+nombre de résiliations effectivement évitées.
+
+Ces résultats doivent être présentés comme une aide à la décision à tester,
+et non comme une garantie de performance. Un pilote de campagne, un suivi de
+la réponse au contact et une comparaison avec un groupe témoin seraient
+nécessaires pour mesurer l'effet causal d'une action de rétention.
+
+\chapter{Fichiers livrables et reproductibilité}
+
+\section{Format des listes}
+
+Chaque liste est exportée comme un fichier texte contenant une colonne,
+2\,000 lignes, sans en-tête, guillemets ni numéro de ligne. Les fins de ligne
+sont au format Windows (CRLF). Le contrôle d'export vérifie le nombre de
+lignes, l'unicité et l'absence d'identifiants manquants. Les identifiants
+viennent exclusivement de la base d'application 2026.
+
+\section{Lancer l'application}
+
+Depuis la racine du dossier du projet :
+\begin{verbatim}
+python -m pip install -r requirements.txt
+streamlit run app.py
+\end{verbatim}
+
+L'application comporte une page d'accueil, les analyses de profils, la
+comparaison des règles, les exports C1 à C4 et le présent rapport. Les bases
+peuvent être utilisées depuis le dossier local ou remplacées par des fichiers
+compatibles via les contrôles de la barre latérale. Les données restent
+traitées localement.
+
+\section{Reproduire le rapport}
+
+Le rapport LaTeX est compilé avec XeLaTeX. Pour mettre à jour les
+indicateurs après changement de données ou de règles, réexécuter le calcul de
+validation dans l'application, reporter les chiffres dans les commandes
+\texttt{\textbackslash newcommand} au début de la source, puis recompiler le
+document.
+
+\chapter*{Glossaire}
+\addcontentsline{toc}{chapter}{Glossaire}
+\begin{longtable}{p{0.2\linewidth}p{0.73\linewidth}}
+\toprule
+Terme & Définition\\
+\midrule
+\endhead
+Cible & Variable observée à expliquer ; ici, résiliation (1) ou absence de
+résiliation (0).\\
+Taux de résiliation & Nombre de résiliés divisé par le nombre de clients
+considérés.\\
+Validation croisée & Répétition de l'évaluation sur plusieurs sous-échantillons
+tenus à l'écart de l'estimation des profils.\\
+V de Cramer & Mesure comprise entre 0 et 1 de l'intensité d'association entre
+deux variables qualitatives.\\
+WOE & Logarithme du rapport entre la part des résiliés et la part des actifs
+dans une modalité.\\
+Information Value & Somme des contributions de séparation des modalités ;
+elle dépend du regroupement et du lissage.\\
+AUC ROC & Probabilité qu'un résilié ait un score supérieur à un non-résilié
+pris au hasard.\\
+Fuite de cible & Utilisation accidentelle d'une information qui ne serait
+pas disponible au moment réel du ciblage.\\
+\bottomrule
+\end{longtable}
+
+\end{document}
