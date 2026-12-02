@@ -9,17 +9,18 @@ le pilotage économique d’une campagne.
 
 Application en ligne : <https://scoring-telecom-dalinguessan.streamlit.app/>
 
-Dans la barre latérale, fournissez les deux fichiers texte/CSV séparés par des
-points-virgules :
+Les fichiers par défaut sont intégrés dans `data/` et chargés automatiquement.
+Pour essayer d’autres versions, téléversez les deux fichiers texte/CSV dans la
+barre latérale :
 
 - **Historique 2025-12** : contient `flag_resiliation` codé 0/1.
 - **Base à scorer 2026-03** : mêmes variables explicatives, sans
   `flag_resiliation`.
 
-L’application valide le format avant de permettre l’analyse. Les bases locales
-`Ciblage_Aleatoire/base_telecom_2025_12.txt` et
-`Ciblage_Aleatoire/base_telecom_2026_03.txt` sont utilisées par défaut si elles
-sont présentes; sur l’instance hébergée, téléversez vos fichiers.
+L’application valide le format avant l’analyse. Les fichiers téléversés
+remplacent les versions intégrées pour la session en cours. Pour mettre à jour
+les bases par défaut durablement, remplacez les deux fichiers dans `data/` et
+redéployez l’application.
 
 ## Parcours
 
@@ -55,10 +56,11 @@ python -m pytest
 ## Déploiement
 
 L’application est déployée sur Streamlit Community Cloud depuis le dépôt
-GitHub `DALINGUESSAN/scoring-telecom`. Le dépôt exclut les bases télécom et les
-notebooks locaux. Les données téléversées sont traitées par le serveur de
-l’application; n’utilisez pas de données confidentielles sur une app publique
-sans autorisation.
+GitHub public `DALINGUESSAN/scoring-telecom`. Les fichiers de `data/` sont donc
+téléchargeables par toute personne ayant accès au dépôt. N’y placez que des
+données dont la publication est autorisée. Les fichiers téléversés sont traités
+par le serveur de l’application et ne remplacent pas les valeurs par défaut de
+façon persistante.
 
 ## Limites
 

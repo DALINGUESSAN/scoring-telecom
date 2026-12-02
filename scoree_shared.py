@@ -18,7 +18,7 @@ APPLICATION_FILENAME = "base_telecom_2026_03.txt"
 
 
 def _default_file(filename: str) -> Path | None:
-    for folder in ("Ciblage_Aleatoire", "Ciblage_profilé"):
+    for folder in ("data", "Ciblage_Aleatoire", "Ciblage_profilé"):
         candidate = PROJECT_ROOT / folder / filename
         if candidate.is_file():
             return candidate

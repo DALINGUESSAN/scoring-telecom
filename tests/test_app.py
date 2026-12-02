@@ -34,3 +34,18 @@ def test_deployed_dashboard_requests_bases_when_local_files_are_absent(
 
     assert not app.exception
     assert any("Téléversez les deux fichiers" in item.value for item in app.info)
+
+
+def test_default_file_uses_bundled_data_before_local_notebook_folder(
+    monkeypatch, tmp_path
+):
+    data_directory = tmp_path / "data"
+    data_directory.mkdir()
+    historical_file = data_directory / scoree_shared.HISTORICAL_FILENAME
+    historical_file.write_bytes(b"bundled")
+    monkeypatch.setattr(scoree_shared, "PROJECT_ROOT", tmp_path)
+
+    assert (
+        scoree_shared._default_file(scoree_shared.HISTORICAL_FILENAME)
+        == historical_file
+    )

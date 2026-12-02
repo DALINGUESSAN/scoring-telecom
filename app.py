@@ -42,7 +42,10 @@ with st.sidebar:
         st.session_state["input_fingerprint"] = input_fingerprint
 
     st.divider()
-    st.caption("Les fichiers téléversés sont traités par le serveur de l’application.")
+    st.caption(
+        "Les fichiers intégrés au dépôt sont publics. Un fichier téléversé "
+        "remplace la base par défaut pour ta session."
+    )
 
 page = st.navigation(
     [

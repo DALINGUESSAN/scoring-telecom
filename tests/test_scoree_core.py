@@ -1,7 +1,42 @@
 import numpy as np
 import pandas as pd
 
-from scoree_core import population_stability_index, table_deciles
+from scoree_core import (
+    encode_woe,
+    population_stability_index,
+    read_base,
+    table_deciles,
+)
+
+
+def test_read_base_preserves_utf8_accents():
+    content = "id_client;csp\n1;Profession libérale\n".encode("utf-8")
+
+    frame = read_base(content, "utf8.txt")
+
+    assert frame.loc[0, "csp"] == "Profession libérale"
+
+
+def test_read_base_accepts_windows_1252_files():
+    content = "id_client;csp\n1;Profession libérale\n".encode("cp1252")
+
+    frame = read_base(content, "legacy.txt")
+
+    assert frame.loc[0, "csp"] == "Profession libérale"
+
+
+def test_encode_woe_handles_categorical_inputs_and_unseen_values():
+    training = pd.Series(
+        pd.Categorical(["A", "A", "B", "B"], categories=["A", "B", "C"])
+    )
+    target = pd.Series([1, 1, 0, 0])
+    other = pd.Series(pd.Categorical(["A", "C"], categories=["A", "B", "C"]))
+
+    training_encoded, other_encoded, _ = encode_woe(training, target, other)
+
+    assert training_encoded.notna().all()
+    assert other_encoded.iloc[0] != 0
+    assert other_encoded.iloc[1] == 0
 
 
 def test_deciles_put_highest_scores_in_first_decile():

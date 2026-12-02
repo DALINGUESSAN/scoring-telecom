@@ -66,13 +66,22 @@ class DataValidationError(ValueError):
 
 def read_base(content: bytes, filename: str) -> pd.DataFrame:
     try:
-        frame = pd.read_csv(
-            BytesIO(content),
-            sep=";",
-            encoding="cp1252",
-            dtype={ID: "string", "code_postal": "string"},
-            na_values=[""],
-        )
+        try:
+            frame = pd.read_csv(
+                BytesIO(content),
+                sep=";",
+                encoding="utf-8-sig",
+                dtype={ID: "string", "code_postal": "string"},
+                na_values=[""],
+            )
+        except UnicodeDecodeError:
+            frame = pd.read_csv(
+                BytesIO(content),
+                sep=";",
+                encoding="cp1252",
+                dtype={ID: "string", "code_postal": "string"},
+                na_values=[""],
+            )
     except (UnicodeDecodeError, pd.errors.ParserError, ValueError) as exc:
         raise DataValidationError(
             f"« {filename} » doit être un fichier CSV/TXT séparé par des points-virgules."
@@ -282,7 +291,9 @@ def encode_woe(
     weights = np.log(
         (positive / total_positive) / (negative / total_negative)
     )
-    return training.map(weights).fillna(0), other.map(weights).fillna(0), weights
+    training_encoded = training.astype("object").map(weights).fillna(0)
+    other_encoded = other.astype("object").map(weights).fillna(0)
+    return training_encoded, other_encoded, weights
 
 
 def _make_models() -> dict[str, Any]:
@@ -607,7 +618,9 @@ def analyze_bases(
         raw_features = cleaned[features + ["enseigne"]].copy()
         transformed = apply_imputations(raw_features, imputation_statistics)
         for column, mapping in woe_maps.items():
-            transformed[column] = transformed[column].map(mapping).fillna(0)
+            transformed[column] = (
+                transformed[column].astype("object").map(mapping).fillna(0)
+            )
         return transformed[features].fillna(medians).fillna(0)
 
     application_features = transform_for_scoring(application)
